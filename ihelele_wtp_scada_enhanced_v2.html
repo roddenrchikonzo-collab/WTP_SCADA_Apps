@@ -1,0 +1,1568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ihelele WTP SCADA – HMI v2.0</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* ═══════════════════════════════════════════════
+           ISA-101 COMPLIANT LIGHT HMI – COLOR PALETTE
+           Normal:   achromatic greys (≥70% of screen)
+           Running:  #2e7d32 (dark green) – functional only
+           Warning:  #e65100 (dark orange) – ISA-18.2 P3
+           Alarm Hi: #b71c1c (dark red)   – ISA-18.2 P1
+           Alarm Med:#bf360c (orange-red) – ISA-18.2 P2
+           Advisory: #01579b (dark blue)  – ISA-18.2 P4
+        ═══════════════════════════════════════════════ */
+        :root {
+            --bg-main:    #e8eaed;
+            --bg-panel:   #ffffff;
+            --bg-header:  #f5f5f5;
+            --border:     #c8cdd3;
+            --text-h:     #1a1a2e;
+            --text-p:     #37474f;
+            --text-dim:   #78909c;
+            --text-mono:  'Courier New', monospace;
+            --c-normal:   #455a64;
+            --c-run:      #2e7d32;
+            --c-warn:     #e65100;
+            --c-alarm:    #b71c1c;
+            --c-alarm2:   #bf360c;
+            --c-adv:      #01579b;
+            --c-stopped:  #616161;
+            --c-fault:    #b71c1c;
+            --c-maint:    #7b1fa2;
+            --accent:     #1565c0;
+            --shadow:     0 1px 3px rgba(0,0,0,0.12);
+        }
+
+        * { margin:0; padding:0; box-sizing:border-box; }
+
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: var(--bg-main);
+            color: var(--text-p);
+            font-size: 13px;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ── HEADER BAR ─────────────────────────────── */
+        #header {
+            background: var(--bg-header);
+            border-bottom: 2px solid var(--border);
+            height: 52px;
+            display: flex;
+            align-items: center;
+            padding: 0 16px;
+            gap: 16px;
+            flex-shrink: 0;
+            box-shadow: var(--shadow);
+        }
+        .hdr-logo {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--text-h);
+            letter-spacing: 0.5px;
+            white-space: nowrap;
+        }
+        .hdr-logo span { color: var(--accent); }
+        .hdr-sep { width:1px; height:32px; background:var(--border); flex-shrink:0; }
+        .hdr-kpi {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.3;
+        }
+        .hdr-kpi-label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing:0.5px; }
+        .hdr-kpi-val   { font-size: 14px; font-weight: 600; font-family: var(--text-mono); color: var(--text-h); }
+        .hdr-kpi-val.good  { color: var(--c-run); }
+        .hdr-kpi-val.warn  { color: var(--c-warn); }
+        .hdr-kpi-val.alarm { color: var(--c-alarm); }
+        .hdr-spacer { flex: 1; }
+        #alarmBanner {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 700;
+            border: 1.5px solid transparent;
+            cursor: pointer;
+        }
+        #alarmBanner.normal  { background:#e8f5e9; border-color:#a5d6a7; color:var(--c-run); }
+        #alarmBanner.warning { background:#fff3e0; border-color:#ffcc80; color:var(--c-warn); animation: flash-banner 1.2s infinite; }
+        #alarmBanner.alarm   { background:#ffebee; border-color:#ef9a9a; color:var(--c-alarm); animation: flash-banner 0.8s infinite; }
+        @keyframes flash-banner { 0%,100%{opacity:1;} 50%{opacity:0.6;} }
+        .hdr-datetime {
+            font-family: var(--text-mono);
+            font-size: 12px;
+            color: var(--text-dim);
+            text-align: right;
+            line-height: 1.5;
+        }
+        .hdr-user {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            font-size: 11px;
+            color: var(--text-dim);
+            line-height: 1.4;
+        }
+
+        /* ── NAV TABS ───────────────────────────────── */
+        #navBar {
+            background: var(--bg-panel);
+            border-bottom: 2px solid var(--border);
+            display: flex;
+            padding: 0 12px;
+            flex-shrink: 0;
+        }
+        .nav-tab {
+            padding: 10px 18px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-dim);
+            border-bottom: 3px solid transparent;
+            white-space: nowrap;
+            transition: color 0.2s, border-color 0.2s;
+            user-select: none;
+        }
+        .nav-tab:hover { color: var(--text-h); background: var(--bg-main); }
+        .nav-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+        .nav-tab .tab-badge {
+            display: inline-block;
+            background: var(--c-alarm);
+            color: #fff;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 1px 5px;
+            border-radius: 10px;
+            margin-left: 5px;
+            vertical-align: middle;
+        }
+
+        /* ── CONTENT AREA ───────────────────────────── */
+        #contentArea {
+            flex: 1;
+            overflow-y: auto;
+            padding: 14px;
+            min-height: 0;
+        }
+        .screen { display: none; }
+        .screen.active { display: block; }
+
+        /* ── PANELS ─────────────────────────────────── */
+        .panel {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 12px 14px;
+            box-shadow: var(--shadow);
+        }
+        .panel-hdr {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--text-h);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding-bottom: 8px;
+            margin-bottom: 10px;
+            border-bottom: 1.5px solid var(--border);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .panel-hdr .ph-icon { font-size: 14px; }
+
+        /* ── DATA ROWS ──────────────────────────────── */
+        .dr {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 5px 0;
+            border-bottom: 1px solid #f0f2f5;
+            gap: 8px;
+        }
+        .dr:last-child { border-bottom: none; }
+        .dr-lbl {
+            color: var(--text-dim);
+            font-size: 12px;
+            flex: 1;
+            min-width: 0;
+        }
+        .dr-val {
+            font-family: var(--text-mono);
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--text-h);
+            text-align: right;
+            white-space: nowrap;
+        }
+        .dr-val.good    { color: var(--c-run); }
+        .dr-val.warn    { color: var(--c-warn); }
+        .dr-val.alarm   { color: var(--c-alarm); }
+        .dr-val.dim     { color: var(--text-dim); }
+        /* Limit indicators */
+        .lim-bar {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            margin-left: 8px;
+        }
+        .lim-dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+        .lim-dot.ok     { background: var(--c-run); }
+        .lim-dot.warn   { background: var(--c-warn); }
+        .lim-dot.alarm  { background: var(--c-alarm); }
+
+        /* ── GRID LAYOUTS ───────────────────────────── */
+        .g2  { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        .g3  { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+        .g4  { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 14px; }
+        .g21 { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; }
+        .g12 { display: grid; grid-template-columns: 1fr 2fr; gap: 14px; }
+        .g31 { display: grid; grid-template-columns: 3fr 1fr; gap: 14px; }
+        .g13 { display: grid; grid-template-columns: 1fr 3fr; gap: 14px; }
+        .mb  { margin-bottom: 14px; }
+
+        /* ── KPI CARDS ──────────────────────────────── */
+        .kpi-card {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 14px 16px;
+            box-shadow: var(--shadow);
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .kpi-card.good   { border-left: 4px solid var(--c-run); }
+        .kpi-card.warn   { border-left: 4px solid var(--c-warn); }
+        .kpi-card.alarm  { border-left: 4px solid var(--c-alarm); }
+        .kpi-card.normal { border-left: 4px solid var(--border); }
+        .kpi-title { font-size: 11px; font-weight: 600; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; }
+        .kpi-value { font-size: 26px; font-weight: 700; font-family: var(--text-mono); color: var(--text-h); line-height: 1.2; }
+        .kpi-value.good  { color: var(--c-run); }
+        .kpi-value.warn  { color: var(--c-warn); }
+        .kpi-value.alarm { color: var(--c-alarm); }
+        .kpi-sub   { font-size: 11px; color: var(--text-dim); }
+
+        /* ── TANK VISUALIZATION (ISA style) ─────────── */
+        .tank-wrap { display: flex; gap: 12px; align-items: stretch; margin: 8px 0; }
+        .tank-container {
+            position: relative;
+            flex: 1;
+            height: 160px;
+            background: #eceff1;
+            border: 2px solid #90a4ae;
+            border-radius: 4px;
+            overflow: hidden;
+            cursor: pointer;
+        }
+        .tank-fill {
+            position: absolute;
+            bottom: 0; left: 0; right: 0;
+            background: linear-gradient(to top, #5b9bd5, #7ec8e3);
+            transition: height 0.8s ease;
+        }
+        .tank-fill.warn   { background: linear-gradient(to top, #ef6c00, #ffa726); }
+        .tank-fill.alarm  { background: linear-gradient(to top, #c62828, #e53935); }
+        .tank-pct {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 28px;
+            font-weight: 700;
+            font-family: var(--text-mono);
+            color: var(--text-h);
+            text-shadow: 0 1px 3px rgba(255,255,255,0.8);
+            z-index: 2;
+        }
+        /* Limit lines on tank */
+        .tank-line {
+            position: absolute;
+            left: 0; right: 0;
+            height: 2px;
+            z-index: 3;
+        }
+        .tank-line-label {
+            position: absolute;
+            right: 4px;
+            font-size: 9px;
+            font-weight: 700;
+            line-height: 1;
+            transform: translateY(-100%);
+            z-index: 4;
+        }
+        .tank-line.hh { background: var(--c-alarm); top: 10%; }
+        .tank-line.h  { background: var(--c-warn);  top: 20%; }
+        .tank-line.l  { background: var(--c-adv);   top: 75%; }
+        .tank-line.ll { background: var(--c-alarm);  top: 88%; }
+        .tank-line-label.hh { color: var(--c-alarm); top: 10%; }
+        .tank-line-label.h  { color: var(--c-warn);  top: 20%; }
+        .tank-line-label.l  { color: var(--c-adv);   top: 75%; }
+        .tank-line-label.ll { color: var(--c-alarm);  top: 88%; }
+
+        .tank-legend {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-around;
+            font-size: 10px;
+            color: var(--text-dim);
+            min-width: 60px;
+        }
+        .tl-item { display: flex; align-items: center; gap: 4px; }
+        .tl-dot { width: 8px; height: 3px; flex-shrink: 0; }
+        .tl-dot.hh { background: var(--c-alarm); }
+        .tl-dot.h  { background: var(--c-warn); }
+        .tl-dot.l  { background: var(--c-adv); }
+        .tl-dot.ll { background: var(--c-alarm); }
+
+        /* ── PUMP SYMBOL ────────────────────────────── */
+        .pump-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin: 8px 0; }
+        .pump-card {
+            background: #f5f5f5;
+            border: 2px solid #bdbdbd;
+            border-radius: 6px;
+            padding: 10px 8px;
+            text-align: center;
+            cursor: pointer;
+            transition: box-shadow 0.2s;
+        }
+        .pump-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+        .pump-card.running { background: #e8f5e9; border-color: var(--c-run); }
+        .pump-card.fault   { background: #ffebee; border-color: var(--c-alarm); animation: flash-banner 0.8s infinite; }
+        .pump-card.maint   { background: #f3e5f5; border-color: var(--c-maint); }
+        .pump-symbol {
+            width: 52px; height: 52px;
+            margin: 0 auto 6px;
+            border-radius: 50%;
+            background: #90a4ae;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            font-weight: 700;
+            color: #fff;
+            position: relative;
+        }
+        .pump-card.running .pump-symbol {
+            background: var(--c-run);
+            animation: pump-spin 1.5s linear infinite;
+        }
+        .pump-card.fault .pump-symbol { background: var(--c-alarm); }
+        .pump-card.maint .pump-symbol { background: var(--c-maint); }
+        @keyframes pump-spin {
+            0%   { box-shadow: 0 0 0 2px rgba(46,125,50,0.3); }
+            50%  { box-shadow: 0 0 0 6px rgba(46,125,50,0.1); }
+            100% { box-shadow: 0 0 0 2px rgba(46,125,50,0.3); }
+        }
+        .pump-name { font-size: 13px; font-weight: 700; color: var(--text-h); }
+        .pump-state {
+            display: inline-block;
+            margin-top: 4px;
+            padding: 2px 8px;
+            border-radius: 3px;
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+        .pump-state.running { background: #c8e6c9; color: var(--c-run); }
+        .pump-state.stopped { background: #eeeeee; color: var(--text-dim); }
+        .pump-state.fault   { background: #ffcdd2; color: var(--c-alarm); }
+        .pump-state.maint   { background: #e1bee7; color: var(--c-maint); }
+        .pump-flow { font-size: 11px; color: var(--text-dim); margin-top: 2px; font-family: var(--text-mono); }
+
+        /* ── FILTER GRID ─────────────────────────────── */
+        .filter-grid { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; margin: 8px 0; }
+        .filter-cell {
+            background: #f5f5f5;
+            border: 2px solid #bdbdbd;
+            border-radius: 4px;
+            padding: 6px 4px;
+            text-align: center;
+            cursor: pointer;
+            transition: box-shadow 0.2s;
+        }
+        .filter-cell:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+        .filter-cell.online   { background: #e8f5e9; border-color: var(--c-run); }
+        .filter-cell.bw       { background: #fff8e1; border-color: #f9a825; }
+        .filter-cell.offline  { background: #fafafa; border-color: #bdbdbd; }
+        .filter-cell.fault    { background: #ffebee; border-color: var(--c-alarm); }
+        .filter-icon { font-size: 16px; }
+        .filter-name { font-size: 10px; font-weight: 700; color: var(--text-h); margin-top: 2px; }
+        .filter-hl   { font-size: 9px; color: var(--text-dim); font-family: var(--text-mono); }
+
+        /* ── DOSING CONTROL ─────────────────────────── */
+        .dosing-row { margin: 10px 0; }
+        .dosing-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+        .dosing-name { font-size: 12px; font-weight: 600; color: var(--text-p); }
+        .dosing-sp   { font-size: 11px; color: var(--text-dim); }
+        .dosing-slider {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: #e0e0e0;
+            outline: none;
+            -webkit-appearance: none;
+            cursor: pointer;
+        }
+        .dosing-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px; height: 18px;
+            border-radius: 50%;
+            background: var(--accent);
+            cursor: pointer;
+            border: 2px solid #fff;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+        .dosing-readout {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 4px;
+        }
+        .dosing-pv { font-size: 20px; font-weight: 700; font-family: var(--text-mono); color: var(--accent); }
+        .dosing-unit { font-size: 11px; color: var(--text-dim); }
+        .dosing-limits { font-size: 10px; color: var(--text-dim); }
+
+        /* ── QUALITY TABLE ──────────────────────────── */
+        .quality-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .quality-table th {
+            background: var(--bg-main);
+            color: var(--text-dim);
+            text-transform: uppercase;
+            font-size: 10px;
+            letter-spacing: 0.5px;
+            padding: 6px 8px;
+            text-align: left;
+            border-bottom: 1.5px solid var(--border);
+        }
+        .quality-table td {
+            padding: 7px 8px;
+            border-bottom: 1px solid #f0f2f5;
+            vertical-align: middle;
+        }
+        .quality-table tr:last-child td { border-bottom: none; }
+        .quality-table td.pv-val {
+            font-family: var(--text-mono);
+            font-weight: 700;
+            font-size: 13px;
+        }
+        .quality-table td.status-good  { color: var(--c-run); font-weight: 700; }
+        .quality-table td.status-warn  { color: var(--c-warn); font-weight: 700; }
+        .quality-table td.status-alarm { color: var(--c-alarm); font-weight: 700; }
+
+        /* ── ALARM LIST ─────────────────────────────── */
+        .alarm-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 10px 12px;
+            border-radius: 4px;
+            border-left: 5px solid transparent;
+            margin-bottom: 6px;
+            position: relative;
+        }
+        .alarm-item.p1 { background: #ffebee; border-color: #c62828; }
+        .alarm-item.p2 { background: #fff3e0; border-color: #e65100; }
+        .alarm-item.p3 { background: #fffde7; border-color: #f9a825; }
+        .alarm-item.p4 { background: #e3f2fd; border-color: #01579b; }
+        .alarm-item.acked { opacity: 0.55; }
+        .alarm-item.unacked { animation: flash-alarm 1.2s infinite; }
+        @keyframes flash-alarm { 0%,100%{opacity:1} 50%{opacity:0.7} }
+        .alarm-priority {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 3px;
+            white-space: nowrap;
+            margin-top: 2px;
+        }
+        .p1 .alarm-priority { background: #c62828; color: #fff; }
+        .p2 .alarm-priority { background: #e65100; color: #fff; }
+        .p3 .alarm-priority { background: #f9a825; color: #fff; }
+        .p4 .alarm-priority { background: #01579b; color: #fff; }
+        .alarm-body { flex: 1; min-width: 0; }
+        .alarm-ts   { font-size: 10px; color: var(--text-dim); font-family: var(--text-mono); }
+        .alarm-msg  { font-size: 13px; font-weight: 600; color: var(--text-h); margin: 2px 0; }
+        .alarm-tag  { font-size: 10px; color: var(--text-dim); }
+        .alarm-ack-btn {
+            padding: 5px 12px;
+            border: 1px solid var(--border);
+            background: #fff;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: background 0.2s;
+        }
+        .alarm-ack-btn:hover { background: var(--bg-main); }
+
+        /* ── CONTROL BUTTONS (ISA: distinct shapes & labels) ── */
+        .ctrl-btns { display: flex; gap: 8px; margin-top: 12px; }
+        .btn {
+            flex: 1;
+            padding: 9px 12px;
+            border: none;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: filter 0.2s;
+            letter-spacing: 0.5px;
+        }
+        .btn:hover { filter: brightness(0.92); }
+        .btn-start { background: #c8e6c9; color: var(--c-run); border: 1.5px solid #a5d6a7; }
+        .btn-stop  { background: #ffcdd2; color: var(--c-alarm); border: 1.5px solid #ef9a9a; }
+        .btn-reset { background: #fff9c4; color: #e65100; border: 1.5px solid #fff176; }
+        .btn-neutral { background: #e0e0e0; color: #616161; border: 1.5px solid #bdbdbd; }
+
+        /* ── MODAL / FACEPLATE ──────────────────────── */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.45);
+            z-index: 9000;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-overlay.open { display: flex; }
+        .modal-box {
+            background: var(--bg-panel);
+            border-radius: 8px;
+            width: 680px;
+            max-width: 95vw;
+            max-height: 85vh;
+            overflow-y: auto;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.25);
+            display: flex;
+            flex-direction: column;
+        }
+        .modal-hdr {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 16px;
+            border-bottom: 1.5px solid var(--border);
+            flex-shrink: 0;
+        }
+        .modal-title { font-size: 15px; font-weight: 700; color: var(--text-h); }
+        .modal-close {
+            width: 28px; height: 28px;
+            border-radius: 50%;
+            border: none;
+            background: #e0e0e0;
+            font-size: 16px;
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .modal-close:hover { background: #bdbdbd; }
+        .modal-body { padding: 16px; flex: 1; }
+
+        /* ── CHART CONTAINER ────────────────────────── */
+        .chart-wrap {
+            position: relative;
+            height: 260px;
+            background: #fafafa;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 8px;
+            margin: 8px 0;
+        }
+
+        /* ── PROGRESS BAR (for chemical tanks etc) ─── */
+        .prog-wrap { margin: 6px 0; }
+        .prog-label { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 3px; }
+        .prog-bar   { height: 12px; background: #e0e0e0; border-radius: 6px; overflow: hidden; }
+        .prog-fill  { height: 100%; border-radius: 6px; transition: width 0.6s ease; }
+        .prog-fill.good { background: var(--c-run); }
+        .prog-fill.warn { background: var(--c-warn); }
+        .prog-fill.alarm{ background: var(--c-alarm); }
+
+        /* ── STATUS BADGE ───────────────────────────── */
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .badge.good   { background:#e8f5e9; color: var(--c-run); }
+        .badge.warn   { background:#fff3e0; color: var(--c-warn); }
+        .badge.alarm  { background:#ffebee; color: var(--c-alarm); }
+        .badge.maint  { background:#f3e5f5; color: var(--c-maint); }
+        .badge.dim    { background:#eeeeee; color: var(--text-dim); }
+
+        /* ── SCROLLBAR ──────────────────────────────── */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #bdbdbd; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #9e9e9e; }
+    </style>
+</head>
+<body>
+
+<!-- ══════════ HEADER ══════════ -->
+<div id="header">
+    <div class="hdr-logo">Ihelele <span>WTP</span> SCADA</div>
+    <div class="hdr-sep"></div>
+    <div class="hdr-kpi">
+        <span class="hdr-kpi-label">Production</span>
+        <span class="hdr-kpi-val good" id="hdr-prod">1,450 m³/h</span>
+    </div>
+    <div class="hdr-sep"></div>
+    <div class="hdr-kpi">
+        <span class="hdr-kpi-label">Clear Water</span>
+        <span class="hdr-kpi-val good" id="hdr-cwt">82%</span>
+    </div>
+    <div class="hdr-sep"></div>
+    <div class="hdr-kpi">
+        <span class="hdr-kpi-label">Turbidity Out</span>
+        <span class="hdr-kpi-val good" id="hdr-turb">0.15 NTU</span>
+    </div>
+    <div class="hdr-sep"></div>
+    <div class="hdr-kpi">
+        <span class="hdr-kpi-label">Free Cl₂</span>
+        <span class="hdr-kpi-val good" id="hdr-cl2">0.52 mg/L</span>
+    </div>
+    <div class="hdr-spacer"></div>
+    <div id="alarmBanner" class="warning" onclick="switchTab('alarms')">
+        ⚠ <span id="alarmCount">2</span> ACTIVE ALARMS
+    </div>
+    <div class="hdr-sep"></div>
+    <div class="hdr-datetime" id="datetime">--</div>
+    <div class="hdr-sep"></div>
+    <div class="hdr-user">
+        <strong>OPERATOR</strong>
+        <span>Shift A</span>
+    </div>
+</div>
+
+<!-- ══════════ NAV TABS ══════════ -->
+<div id="navBar">
+    <div class="nav-tab active" onclick="switchTab('overview')">L1 – Overview</div>
+    <div class="nav-tab" onclick="switchTab('intake')">Intake &amp; Raw Water</div>
+    <div class="nav-tab" onclick="switchTab('treatment')">Treatment</div>
+    <div class="nav-tab" onclick="switchTab('distribution')">Distribution</div>
+    <div class="nav-tab" onclick="switchTab('quality')">Water Quality</div>
+    <div class="nav-tab" onclick="switchTab('trends')">Trends</div>
+    <div class="nav-tab" onclick="switchTab('alarms')">Alarms <span class="tab-badge" id="alarmTabBadge">2</span></div>
+</div>
+
+<!-- ══════════ CONTENT AREA ══════════ -->
+<div id="contentArea">
+
+    <!-- ════════ L1 OVERVIEW ════════ -->
+    <div class="screen active" id="overview-screen">
+        <div class="g4 mb">
+            <div class="kpi-card good">
+                <div class="kpi-title">Intake Flow</div>
+                <div class="kpi-value good" id="ov-intake">1,450</div>
+                <div class="kpi-sub">m³/h · Pumps: 2/3 running</div>
+            </div>
+            <div class="kpi-card good">
+                <div class="kpi-title">Treatment Rate</div>
+                <div class="kpi-value good">1,440</div>
+                <div class="kpi-sub">m³/h · Filters: 18/18 online</div>
+            </div>
+            <div class="kpi-card good">
+                <div class="kpi-title">Distribution Flow</div>
+                <div class="kpi-value good" id="ov-dist">3,880</div>
+                <div class="kpi-sub">m³/h · Pumps: 2/4 running</div>
+            </div>
+            <div class="kpi-card warn">
+                <div class="kpi-title">Active Alarms</div>
+                <div class="kpi-value warn" id="ov-alarms">2</div>
+                <div class="kpi-sub">Warnings – No Critical</div>
+            </div>
+        </div>
+
+        <div class="g3 mb">
+            <!-- Intake summary -->
+            <div class="panel">
+                <div class="panel-hdr"><span class="ph-icon">🔵</span>Intake Pumping Station</div>
+                <div class="dr"><span class="dr-lbl">P-101A</span><span class="dr-val good">RUNNING · 730 m³/h</span></div>
+                <div class="dr"><span class="dr-lbl">P-101B</span><span class="dr-val good">RUNNING · 720 m³/h</span></div>
+                <div class="dr"><span class="dr-lbl">P-101C</span><span class="dr-val dim">STANDBY</span></div>
+                <div class="dr"><span class="dr-lbl">Sump Level (T-101)</span><span class="dr-val good" id="ov-sump">5.20 m</span></div>
+                <div class="dr"><span class="dr-lbl">Raw Water Turbidity</span><span class="dr-val warn" id="ov-rwtb">42 NTU</span></div>
+                <div class="dr"><span class="dr-lbl">Raw Water pH</span><span class="dr-val good">7.8</span></div>
+            </div>
+            <!-- Treatment summary -->
+            <div class="panel">
+                <div class="panel-hdr"><span class="ph-icon">🟢</span>Treatment Process</div>
+                <div class="dr"><span class="dr-lbl">Alum Dose SP/PV</span><span class="dr-val good" id="ov-alum">28.5 / 28.3 mg/L</span></div>
+                <div class="dr"><span class="dr-lbl">Chlorine Dose SP/PV</span><span class="dr-val good">1.80 / 1.78 mg/L</span></div>
+                <div class="dr"><span class="dr-lbl">Rapid Mix</span><span class="dr-val good">RUNNING · 85 RPM</span></div>
+                <div class="dr"><span class="dr-lbl">Sedimentation</span><span class="dr-val good">2/2 OPERATING</span></div>
+                <div class="dr"><span class="dr-lbl">Filters Online</span><span class="dr-val good">18 / 18</span></div>
+                <div class="dr"><span class="dr-lbl">Filtrate Turbidity</span><span class="dr-val good">0.15 NTU</span></div>
+            </div>
+            <!-- Distribution summary -->
+            <div class="panel">
+                <div class="panel-hdr"><span class="ph-icon">🟣</span>Distribution &amp; Storage</div>
+                <div class="dr"><span class="dr-lbl">Clear Water Tank</span><span class="dr-val good" id="ov-cwt">82% · 8.20 m</span></div>
+                <div class="dr"><span class="dr-lbl">Mabale Reservoir</span><span class="dr-val good" id="ov-res">74% · 7.40 m</span></div>
+                <div class="dr"><span class="dr-lbl">P-401A / B</span><span class="dr-val good">RUNNING</span></div>
+                <div class="dr"><span class="dr-lbl">P-401C / D</span><span class="dr-val dim">STANDBY</span></div>
+                <div class="dr"><span class="dr-lbl">Discharge Pressure</span><span class="dr-val good" id="ov-press">38.5 bar</span></div>
+                <div class="dr"><span class="dr-lbl">Free Cl₂ Residual</span><span class="dr-val good">0.52 mg/L</span></div>
+            </div>
+        </div>
+
+        <div class="g3">
+            <!-- Energy & Utilities -->
+            <div class="panel">
+                <div class="panel-hdr"><span class="ph-icon">⚡</span>Energy &amp; Utilities</div>
+                <div class="dr"><span class="dr-lbl">Total Power Demand</span><span class="dr-val">7,200 kW</span></div>
+                <div class="dr"><span class="dr-lbl">Energy Intensity</span><span class="dr-val good">0.25 kWh/m³</span></div>
+                <div class="dr"><span class="dr-lbl">Today's Production</span><span class="dr-val good">34,800 m³</span></div>
+                <div class="dr"><span class="dr-lbl">Today's Energy</span><span class="dr-val">86,400 kWh</span></div>
+                <div class="dr"><span class="dr-lbl">Power Source</span><span class="dr-val good">MAINS OK</span></div>
+                <div class="dr"><span class="dr-lbl">UPS Battery</span><span class="dr-val good">98%</span></div>
+            </div>
+            <!-- Chemical inventory -->
+            <div class="panel">
+                <div class="panel-hdr"><span class="ph-icon">🧪</span>Chemical Inventory</div>
+                <div class="prog-wrap">
+                    <div class="prog-label"><span>Aluminium Sulphate</span><span class="dr-val good">85% · ~14 days</span></div>
+                    <div class="prog-bar"><div class="prog-fill good" style="width:85%"></div></div>
+                </div>
+                <div class="prog-wrap">
+                    <div class="prog-label"><span>Chlorine Gas</span><span class="dr-val warn">62% · ~8 days</span></div>
+                    <div class="prog-bar"><div class="prog-fill warn" style="width:62%"></div></div>
+                </div>
+                <div class="prog-wrap">
+                    <div class="prog-label"><span>Lime (pH correction)</span><span class="dr-val good">91% · ~22 days</span></div>
+                    <div class="prog-bar"><div class="prog-fill good" style="width:91%"></div></div>
+                </div>
+            </div>
+            <!-- Communications & SCADA -->
+            <div class="panel">
+                <div class="panel-hdr"><span class="ph-icon">📡</span>Communications &amp; SCADA</div>
+                <div class="dr"><span class="dr-lbl">Primary Link (Wireless)</span><span class="dr-val good">ONLINE · -58 dBm</span></div>
+                <div class="dr"><span class="dr-lbl">Backup Link (4G LTE)</span><span class="dr-val dim">STANDBY</span></div>
+                <div class="dr"><span class="dr-lbl">RTU-101 (Intake)</span><span class="dr-val good">COMMS OK</span></div>
+                <div class="dr"><span class="dr-lbl">RTU-201 (Treatment)</span><span class="dr-val good">COMMS OK</span></div>
+                <div class="dr"><span class="dr-lbl">RTU-401 (Distribution)</span><span class="dr-val good">COMMS OK</span></div>
+                <div class="dr"><span class="dr-lbl">System Uptime</span><span class="dr-val good">99.94%</span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ════════ INTAKE SCREEN ════════ -->
+    <div class="screen" id="intake-screen">
+        <div class="g21 mb">
+            <!-- Intake pumps -->
+            <div class="panel">
+                <div class="panel-hdr"><span class="ph-icon">⚙</span>Intake Pumping Station – PS-101</div>
+                <div class="pump-grid">
+                    <div class="pump-card running" id="pc-101a" onclick="openPumpFP('101a','P-101A','Intake',730,42.5)">
+                        <div class="pump-symbol">P</div>
+                        <div class="pump-name">P-101A</div>
+                        <div class="pump-state running">RUNNING</div>
+                        <div class="pump-flow">730 m³/h</div>
+                    </div>
+                    <div class="pump-card running" id="pc-101b" onclick="openPumpFP('101b','P-101B','Intake',720,42.0)">
+                        <div class="pump-symbol">P</div>
+                        <div class="pump-name">P-101B</div>
+                        <div class="pump-state running">RUNNING</div>
+                        <div class="pump-flow">720 m³/h</div>
+                    </div>
+                    <div class="pump-card" id="pc-101c" onclick="openPumpFP('101c','P-101C','Intake',0,0)">
+                        <div class="pump-symbol">P</div>
+                        <div class="pump-name">P-101C</div>
+                        <div class="pump-state stopped">STANDBY</div>
+                        <div class="pump-flow">– m³/h</div>
+                    </div>
+                </div>
+                <div class="dr" style="margin-top:8px"><span class="dr-lbl">Total Intake Flow</span><span class="dr-val good" id="int-flow">1,450 m³/h</span></div>
+                <div class="dr"><span class="dr-lbl">Pumps Running / Total</span><span class="dr-val good">2 / 3</span></div>
+                <div class="dr"><span class="dr-lbl">Total Power Demand</span><span class="dr-val">3,600 kW</span></div>
+                <div class="dr"><span class="dr-lbl">System Efficiency</span><span class="dr-val good">94%</span></div>
+            </div>
+            <!-- Raw water quality + bar screen -->
+            <div>
+                <div class="panel mb">
+                    <div class="panel-hdr"><span class="ph-icon">🔲</span>Bar Screen – BS-101</div>
+                    <div class="dr"><span class="dr-lbl">Status</span><span class="badge good">OPERATING</span></div>
+                    <div class="dr"><span class="dr-lbl">Differential Pressure</span><span class="dr-val warn">0.80 bar <span style="font-size:10px;color:var(--c-warn)">[H: 0.75]</span></span></div>
+                    <div class="dr"><span class="dr-lbl">Cleaning Mode</span><span class="dr-val good">AUTO</span></div>
+                    <div class="dr"><span class="dr-lbl">Last Cleaned</span><span class="dr-val">2h 14m ago</span></div>
+                    <div class="dr"><span class="dr-lbl">Screenings Bin</span><span class="dr-val warn">68% full</span></div>
+                </div>
+                <div class="panel">
+                    <div class="panel-hdr"><span class="ph-icon">💧</span>Raw Water Quality</div>
+                    <div class="dr"><span class="dr-lbl">Turbidity</span><span class="dr-val warn" id="rw-turb">42 NTU <span style="font-size:10px">[H: 40]</span></span></div>
+                    <div class="dr"><span class="dr-lbl">pH</span><span class="dr-val good" id="rw-ph">7.8</span></div>
+                    <div class="dr"><span class="dr-lbl">Temperature</span><span class="dr-val good" id="rw-temp">24.0 °C</span></div>
+                    <div class="dr"><span class="dr-lbl">Conductivity</span><span class="dr-val good">320 µS/cm</span></div>
+                    <div class="dr"><span class="dr-lbl">DO</span><span class="dr-val good">7.2 mg/L</span></div>
+                </div>
+            </div>
+        </div>
+        <!-- Intake sump tank -->
+        <div class="panel">
+            <div class="panel-hdr"><span class="ph-icon">🗃</span>Intake Sump – T-101</div>
+            <div class="tank-wrap">
+                <div class="tank-container" onclick="openTankFP('T-101','Intake Sump',68,5.2,8.0)">
+                    <div class="tank-fill" id="t101-fill" style="height:68%"></div>
+                    <div class="tank-line hh"></div><div class="tank-line-label hh">HH</div>
+                    <div class="tank-line h"></div><div class="tank-line-label h">H</div>
+                    <div class="tank-line l"></div><div class="tank-line-label l">L</div>
+                    <div class="tank-line ll"></div><div class="tank-line-label ll">LL</div>
+                    <div class="tank-pct" id="t101-pct">68%</div>
+                </div>
+                <div class="tank-legend">
+                    <div class="tl-item"><div class="tl-dot hh"></div>HH 7.5m</div>
+                    <div class="tl-item"><div class="tl-dot h"></div>H 7.0m</div>
+                    <div class="tl-item"><div class="tl-dot l"></div>L 2.0m</div>
+                    <div class="tl-item"><div class="tl-dot ll"></div>LL 1.0m</div>
+                </div>
+                <div style="flex:2">
+                    <div class="dr"><span class="dr-lbl">Level (PV)</span><span class="dr-val good" id="t101-lv">5.20 m</span></div>
+                    <div class="dr"><span class="dr-lbl">Volume</span><span class="dr-val good">1,040 m³</span></div>
+                    <div class="dr"><span class="dr-lbl">Fill Rate</span><span class="dr-val good">+120 m³/h</span></div>
+                    <div class="dr"><span class="dr-lbl">H alarm setpoint</span><span class="dr-val dim">7.0 m</span></div>
+                    <div class="dr"><span class="dr-lbl">HH alarm setpoint</span><span class="dr-val dim">7.5 m</span></div>
+                    <div class="dr"><span class="dr-lbl">L alarm setpoint</span><span class="dr-val dim">2.0 m</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ════════ TREATMENT SCREEN ════════ -->
+    <div class="screen" id="treatment-screen">
+        <div class="g3 mb">
+            <!-- Chemical Dosing -->
+            <div class="panel">
+                <div class="panel-hdr"><span class="ph-icon">🧪</span>Chemical Dosing</div>
+                <div class="dosing-row">
+                    <div class="dosing-header">
+                        <span class="dosing-name">Alum Dose</span>
+                        <span class="dosing-sp">SP: <strong id="alum-sp">28.5</strong> mg/L</span>
+                    </div>
+                    <input type="range" class="dosing-slider" min="0" max="60" value="28.5" step="0.5"
+                           oninput="updateDose('alum',this.value)">
+                    <div class="dosing-readout">
+                        <div class="dosing-pv"><span id="alum-pv">28.5</span></div>
+                        <div class="dosing-unit">mg/L PV</div>
+                        <div class="dosing-limits">Range: 0–60</div>
+                    </div>
+                </div>
+                <div class="dosing-row">
+                    <div class="dosing-header">
+                        <span class="dosing-name">Chlorine Dose</span>
+                        <span class="dosing-sp">SP: <strong id="cl2-sp">1.8</strong> mg/L</span>
+                    </div>
+                    <input type="range" class="dosing-slider" min="0" max="5" value="1.8" step="0.1"
+                           oninput="updateDose('cl2',this.value)">
+                    <div class="dosing-readout">
+                        <div class="dosing-pv"><span id="cl2-pv">1.8</span></div>
+                        <div class="dosing-unit">mg/L PV</div>
+                        <div class="dosing-limits">Range: 0–5</div>
+                    </div>
+                </div>
+                <div style="margin-top:12px">
+                    <div class="dr"><span class="dr-lbl">Alum Tank Level</span><span class="dr-val good">85%</span></div>
+                    <div class="dr"><span class="dr-lbl">Cl₂ Cylinder (kg)</span><span class="dr-val warn">62% · ~8 days</span></div>
+                    <div class="dr"><span class="dr-lbl">Lime Tank Level</span><span class="dr-val good">91%</span></div>
+                </div>
+            </div>
+            <!-- Coagulation & Flocculation -->
+            <div class="panel">
+                <div class="panel-hdr"><span class="ph-icon">⚗</span>Coagulation &amp; Flocculation</div>
+                <div style="font-size:11px;font-weight:700;color:var(--text-dim);text-transform:uppercase;margin-bottom:6px">Rapid Mix – RM-201</div>
+                <div class="dr"><span class="dr-lbl">Status</span><span class="badge good">RUNNING</span></div>
+                <div class="dr"><span class="dr-lbl">Mixer Speed</span><span class="dr-val good">85 RPM</span></div>
+                <div class="dr"><span class="dr-lbl">Detention Time</span><span class="dr-val good">45 sec</span></div>
+                <div class="dr"><span class="dr-lbl">pH After Mix</span><span class="dr-val good">7.2</span></div>
+                <div style="font-size:11px;font-weight:700;color:var(--text-dim);text-transform:uppercase;margin:10px 0 6px">Flocculation – FL-202/203</div>
+                <div class="dr"><span class="dr-lbl">Chamber 1</span><span class="badge good">OPERATING</span></div>
+                <div class="dr"><span class="dr-lbl">Chamber 2</span><span class="badge good">OPERATING</span></div>
+                <div class="dr"><span class="dr-lbl">Detention Time</span><span class="dr-val good">25 min</span></div>
+                <div class="dr"><span class="dr-lbl">Floc Quality</span><span class="dr-val good">Good</span></div>
+            </div>
+            <!-- Sedimentation -->
+            <div class="panel">
+                <div class="panel-hdr"><span class="ph-icon">🏊</span>Sedimentation</div>
+                <div class="dr"><span class="dr-lbl">Basin SD-301</span><span class="badge good">OPERATING</span></div>
+                <div class="dr"><span class="dr-lbl">Basin SD-302</span><span class="badge good">OPERATING</span></div>
+                <div class="dr"><span class="dr-lbl">Settled Water Turbidity</span><span class="dr-val good">8 NTU</span></div>
+                <div class="dr"><span class="dr-lbl">Sludge Level – SD-301</span><span class="dr-val good">Normal</span></div>
+                <div class="dr"><span class="dr-lbl">Sludge Level – SD-302</span><span class="dr-val good">Normal</span></div>
+                <div class="dr"><span class="dr-lbl">Surface Loading Rate</span><span class="dr-val good">1.8 m/h</span></div>
+                <div class="dr"><span class="dr-lbl">Scraper SD-301</span><span class="badge good">AUTO</span></div>
+                <div class="dr"><span class="dr-lbl">Scraper SD-302</span><span class="badge good">AUTO</span></div>
+            </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="panel">
+            <div class="panel-hdr"><span class="ph-icon">🔵</span>Rapid Sand Filters – 18 Cells (click for faceplate)</div>
+            <div class="filter-grid">
+                <!-- Filters F-1 to F-18 -->
+                <div class="filter-cell online" onclick="openFilterFP('F-1',1.2,200,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-1</div><div class="filter-hl">1.2 m</div></div>
+                <div class="filter-cell online" onclick="openFilterFP('F-2',1.4,198,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-2</div><div class="filter-hl">1.4 m</div></div>
+                <div class="filter-cell online" onclick="openFilterFP('F-3',1.1,202,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-3</div><div class="filter-hl">1.1 m</div></div>
+                <div class="filter-cell online" onclick="openFilterFP('F-4',1.3,199,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-4</div><div class="filter-hl">1.3 m</div></div>
+                <div class="filter-cell online" onclick="openFilterFP('F-5',1.5,197,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-5</div><div class="filter-hl">1.5 m</div></div>
+                <div class="filter-cell online" onclick="openFilterFP('F-6',1.2,203,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-6</div><div class="filter-hl">1.2 m</div></div>
+                <div class="filter-cell online" onclick="openFilterFP('F-7',1.4,200,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-7</div><div class="filter-hl">1.4 m</div></div>
+                <div class="filter-cell online" onclick="openFilterFP('F-8',1.3,201,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-8</div><div class="filter-hl">1.3 m</div></div>
+                <div class="filter-cell online" onclick="openFilterFP('F-9',1.1,198,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-9</div><div class="filter-hl">1.1 m</div></div>
+                <div class="filter-cell online" onclick="openFilterFP('F-10',1.5,202,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-10</div><div class="filter-hl">1.5 m</div></div>
+                <div class="filter-cell online" onclick="openFilterFP('F-11',1.2,200,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-11</div><div class="filter-hl">1.2 m</div></div>
+                <div class="filter-cell online" onclick="openFilterFP('F-12',1.3,199,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-12</div><div class="filter-hl">1.3 m</div></div>
+                <div class="filter-cell online" onclick="openFilterFP('F-13',1.4,201,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-13</div><div class="filter-hl">1.4 m</div></div>
+                <div class="filter-cell online" onclick="openFilterFP('F-14',1.1,200,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-14</div><div class="filter-hl">1.1 m</div></div>
+                <div class="filter-cell online" onclick="openFilterFP('F-15',1.5,198,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-15</div><div class="filter-hl">1.5 m</div></div>
+                <div class="filter-cell online" onclick="openFilterFP('F-16',1.3,202,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-16</div><div class="filter-hl">1.3 m</div></div>
+                <div class="filter-cell online" onclick="openFilterFP('F-17',1.2,199,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-17</div><div class="filter-hl">1.2 m</div></div>
+                <div class="filter-cell online" onclick="openFilterFP('F-18',1.4,200,'Online')"><div class="filter-icon">▦</div><div class="filter-name">F-18</div><div class="filter-hl">1.4 m</div></div>
+            </div>
+            <div class="g3" style="margin-top:10px">
+                <div class="dr"><span class="dr-lbl">Avg Headloss</span><span class="dr-val good">1.30 m</span></div>
+                <div class="dr"><span class="dr-lbl">Filtrate Turbidity</span><span class="dr-val good">0.15 NTU</span></div>
+                <div class="dr"><span class="dr-lbl">Next BW Scheduled</span><span class="dr-val">F-3 in 45 min</span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ════════ DISTRIBUTION SCREEN ════════ -->
+    <div class="screen" id="distribution-screen">
+        <div class="g3 mb">
+            <!-- Clear water tank -->
+            <div class="panel">
+                <div class="panel-hdr"><span class="ph-icon">🗃</span>Clear Water Tank – T-401</div>
+                <div class="tank-wrap">
+                    <div class="tank-container" onclick="openTankFP('T-401','Clear Water Tank',82,8.2,10.0)">
+                        <div class="tank-fill" id="t401-fill" style="height:82%"></div>
+                        <div class="tank-line hh"></div><div class="tank-line-label hh">HH</div>
+                        <div class="tank-line h"></div><div class="tank-line-label h">H</div>
+                        <div class="tank-line l"></div><div class="tank-line-label l">L</div>
+                        <div class="tank-line ll"></div><div class="tank-line-label ll">LL</div>
+                        <div class="tank-pct" id="t401-pct">82%</div>
+                    </div>
+                    <div class="tank-legend">
+                        <div class="tl-item"><div class="tl-dot hh"></div>HH 9.5m</div>
+                        <div class="tl-item"><div class="tl-dot h"></div>H 9.0m</div>
+                        <div class="tl-item"><div class="tl-dot l"></div>L 2.0m</div>
+                        <div class="tl-item"><div class="tl-dot ll"></div>LL 1.0m</div>
+                    </div>
+                </div>
+                <div class="dr"><span class="dr-lbl">Level (PV)</span><span class="dr-val good" id="t401-lv">8.20 m</span></div>
+                <div class="dr"><span class="dr-lbl">Volume</span><span class="dr-val good">1,230 m³</span></div>
+                <div class="dr"><span class="dr-lbl">Turnover Time</span><span class="dr-val good">~2.7 h</span></div>
+            </div>
+            <!-- Distribution pumps -->
+            <div class="panel">
+                <div class="panel-hdr"><span class="ph-icon">⚙</span>Distribution Pumps – PS-401</div>
+                <div class="pump-grid" style="grid-template-columns: 1fr 1fr;">
+                    <div class="pump-card running" id="pc-401a" onclick="openPumpFP('401a','P-401A','Distribution',980,40.0)">
+                        <div class="pump-symbol">P</div>
+                        <div class="pump-name">P-401A</div>
+                        <div class="pump-state running">RUNNING</div>
+                        <div class="pump-flow">980 m³/h</div>
+                    </div>
+                    <div class="pump-card running" id="pc-401b" onclick="openPumpFP('401b','P-401B','Distribution',960,39.5)">
+                        <div class="pump-symbol">P</div>
+                        <div class="pump-name">P-401B</div>
+                        <div class="pump-state running">RUNNING</div>
+                        <div class="pump-flow">960 m³/h</div>
+                    </div>
+                    <div class="pump-card" id="pc-401c" onclick="openPumpFP('401c','P-401C','Distribution',0,0)">
+                        <div class="pump-symbol">P</div>
+                        <div class="pump-name">P-401C</div>
+                        <div class="pump-state stopped">STANDBY</div>
+                        <div class="pump-flow">– m³/h</div>
+                    </div>
+                    <div class="pump-card" id="pc-401d" onclick="openPumpFP('401d','P-401D','Distribution',0,0)">
+                        <div class="pump-symbol">P</div>
+                        <div class="pump-name">P-401D</div>
+                        <div class="pump-state stopped">STANDBY</div>
+                        <div class="pump-flow">– m³/h</div>
+                    </div>
+                </div>
+                <div class="dr"><span class="dr-lbl">Total Distribution Flow</span><span class="dr-val good" id="dist-flow">1,940 m³/h</span></div>
+                <div class="dr"><span class="dr-lbl">Discharge Pressure</span><span class="dr-val good" id="dist-press">38.5 bar</span></div>
+            </div>
+            <!-- Mabale reservoir -->
+            <div class="panel">
+                <div class="panel-hdr"><span class="ph-icon">🗃</span>Mabale Service Reservoir – SR-501</div>
+                <div class="tank-wrap">
+                    <div class="tank-container" onclick="openTankFP('SR-501','Mabale Reservoir',74,7.4,10.0)">
+                        <div class="tank-fill" id="t501-fill" style="height:74%"></div>
+                        <div class="tank-line hh"></div><div class="tank-line-label hh">HH</div>
+                        <div class="tank-line h"></div><div class="tank-line-label h">H</div>
+                        <div class="tank-line l"></div><div class="tank-line-label l">L</div>
+                        <div class="tank-line ll"></div><div class="tank-line-label ll">LL</div>
+                        <div class="tank-pct" id="t501-pct">74%</div>
+                    </div>
+                    <div class="tank-legend">
+                        <div class="tl-item"><div class="tl-dot hh"></div>HH 9.5m</div>
+                        <div class="tl-item"><div class="tl-dot h"></div>H 9.0m</div>
+                        <div class="tl-item"><div class="tl-dot l"></div>L 2.5m</div>
+                        <div class="tl-item"><div class="tl-dot ll"></div>LL 1.5m</div>
+                    </div>
+                </div>
+                <div class="dr"><span class="dr-lbl">Level (PV)</span><span class="dr-val good" id="t501-lv">7.40 m</span></div>
+                <div class="dr"><span class="dr-lbl">Volume</span><span class="dr-val good">1,110 m³</span></div>
+                <div class="dr"><span class="dr-lbl">Cl₂ Residual</span><span class="dr-val good">0.52 mg/L</span></div>
+            </div>
+        </div>
+        <!-- Distribution zone pressures -->
+        <div class="panel">
+            <div class="panel-hdr"><span class="ph-icon">📊</span>Distribution Zone Pressures</div>
+            <div class="g3">
+                <div>
+                    <div class="dr"><span class="dr-lbl">Zone A – Mabale CBD</span><span class="dr-val good">3.85 bar</span></div>
+                    <div class="dr"><span class="dr-lbl">Zone A Min Pressure</span><span class="dr-val dim">SP ≥ 1.5 bar</span></div>
+                    <div class="dr"><span class="dr-lbl">Zone A Max Pressure</span><span class="dr-val dim">SP ≤ 7.0 bar</span></div>
+                </div>
+                <div>
+                    <div class="dr"><span class="dr-lbl">Zone B – Residential</span><span class="dr-val good">3.52 bar</span></div>
+                    <div class="dr"><span class="dr-lbl">Zone B Min Pressure</span><span class="dr-val dim">SP ≥ 1.5 bar</span></div>
+                    <div class="dr"><span class="dr-lbl">Zone B Max Pressure</span><span class="dr-val dim">SP ≤ 7.0 bar</span></div>
+                </div>
+                <div>
+                    <div class="dr"><span class="dr-lbl">Zone C – Industrial</span><span class="dr-val good">3.28 bar</span></div>
+                    <div class="dr"><span class="dr-lbl">Zone C Min Pressure</span><span class="dr-val dim">SP ≥ 2.0 bar</span></div>
+                    <div class="dr"><span class="dr-lbl">Zone C Max Pressure</span><span class="dr-val dim">SP ≤ 8.0 bar</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ════════ WATER QUALITY SCREEN ════════ -->
+    <div class="screen" id="quality-screen">
+        <div class="g2 mb">
+            <!-- Treated water quality -->
+            <div class="panel">
+                <div class="panel-hdr"><span class="ph-icon">🔬</span>Treated Water Quality – SANS 241 / WHO Compliance</div>
+                <table class="quality-table">
+                    <thead>
+                        <tr>
+                            <th>Parameter</th>
+                            <th>PV</th>
+                            <th>Unit</th>
+                            <th>Limit</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Turbidity</td><td class="pv-val" id="q-turb">0.15</td><td>NTU</td><td>≤ 1.0</td><td class="status-good">✔ PASS</td></tr>
+                        <tr><td>pH</td><td class="pv-val" id="q-ph">7.40</td><td>–</td><td>6.0–9.0</td><td class="status-good">✔ PASS</td></tr>
+                        <tr><td>Free Chlorine Residual</td><td class="pv-val" id="q-cl2">0.52</td><td>mg/L</td><td>0.2–1.0</td><td class="status-good">✔ PASS</td></tr>
+                        <tr><td>Temperature</td><td class="pv-val">23.4</td><td>°C</td><td>≤ 25</td><td class="status-good">✔ PASS</td></tr>
+                        <tr><td>Conductivity</td><td class="pv-val">285</td><td>µS/cm</td><td>≤ 1500</td><td class="status-good">✔ PASS</td></tr>
+                        <tr><td>Total Dissolved Solids</td><td class="pv-val">192</td><td>mg/L</td><td>≤ 1000</td><td class="status-good">✔ PASS</td></tr>
+                        <tr><td>Aluminium</td><td class="pv-val">0.08</td><td>mg/L</td><td>≤ 0.2</td><td class="status-good">✔ PASS</td></tr>
+                        <tr><td>Colour (Hazen)</td><td class="pv-val">2</td><td>HU</td><td>≤ 15</td><td class="status-good">✔ PASS</td></tr>
+                        <tr><td>E. coli</td><td class="pv-val">0</td><td>CFU/100mL</td><td>0</td><td class="status-good">✔ PASS</td></tr>
+                        <tr><td>Total Coliforms</td><td class="pv-val">0</td><td>CFU/100mL</td><td>0</td><td class="status-good">✔ PASS</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <!-- Raw water quality comparison -->
+            <div class="panel">
+                <div class="panel-hdr"><span class="ph-icon">💧</span>Raw vs Treated Comparison</div>
+                <table class="quality-table">
+                    <thead>
+                        <tr><th>Parameter</th><th>Raw Water</th><th>Treated</th><th>Removal</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Turbidity</td><td class="pv-val status-warn">42 NTU</td><td class="pv-val status-good">0.15 NTU</td><td class="status-good">99.6%</td></tr>
+                        <tr><td>pH</td><td class="pv-val">7.8</td><td class="pv-val">7.4</td><td>–</td></tr>
+                        <tr><td>Colour (HU)</td><td class="pv-val">35</td><td class="pv-val">2</td><td class="status-good">94.3%</td></tr>
+                        <tr><td>Conductivity</td><td class="pv-val">320 µS/cm</td><td class="pv-val">285 µS/cm</td><td>10.9%</td></tr>
+                        <tr><td>Iron</td><td class="pv-val">0.42 mg/L</td><td class="pv-val">0.02 mg/L</td><td class="status-good">95.2%</td></tr>
+                        <tr><td>Manganese</td><td class="pv-val">0.08 mg/L</td><td class="pv-val">0.003 mg/L</td><td class="status-good">96.3%</td></tr>
+                    </tbody>
+                </table>
+                <div style="margin-top:14px">
+                    <div class="panel-hdr" style="font-size:11px">Process Efficiency KPIs</div>
+                    <div class="dr"><span class="dr-lbl">Turbidity Removal</span><span class="dr-val good">99.6%</span></div>
+                    <div class="dr"><span class="dr-lbl">Alum Consumption</span><span class="dr-val">0.68 kg/m³</span></div>
+                    <div class="dr"><span class="dr-lbl">Chlorine Consumption</span><span class="dr-val">0.043 kg/m³</span></div>
+                    <div class="dr"><span class="dr-lbl">Specific Energy</span><span class="dr-val good">0.25 kWh/m³</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ════════ TRENDS SCREEN ════════ -->
+    <div class="screen" id="trends-screen">
+        <div class="g21 mb">
+            <div class="panel">
+                <div class="panel-hdr"><span class="ph-icon">📈</span>Intake Flow – Last 8 Hours (m³/h)</div>
+                <div class="chart-wrap"><canvas id="flowChart"></canvas></div>
+                <div class="g4">
+                    <div class="dr"><span class="dr-lbl">Current</span><span class="dr-val good" id="tr-cur">1,450</span></div>
+                    <div class="dr"><span class="dr-lbl">Avg (8h)</span><span class="dr-val">1,445</span></div>
+                    <div class="dr"><span class="dr-lbl">Peak (8h)</span><span class="dr-val">1,462</span></div>
+                    <div class="dr"><span class="dr-lbl">Min (8h)</span><span class="dr-val">1,398</span></div>
+                </div>
+            </div>
+            <div>
+                <div class="panel mb">
+                    <div class="panel-hdr"><span class="ph-icon">📊</span>Daily Summary</div>
+                    <div class="dr"><span class="dr-lbl">Total Production</span><span class="dr-val good">34,800 m³</span></div>
+                    <div class="dr"><span class="dr-lbl">Avg Alum Dose</span><span class="dr-val">28.5 mg/L</span></div>
+                    <div class="dr"><span class="dr-lbl">Avg Cl₂ Dose</span><span class="dr-val">1.8 mg/L</span></div>
+                    <div class="dr"><span class="dr-lbl">Energy Used</span><span class="dr-val">86,400 kWh</span></div>
+                    <div class="dr"><span class="dr-lbl">Specific Energy</span><span class="dr-val good">0.25 kWh/m³</span></div>
+                </div>
+                <div class="panel">
+                    <div class="panel-hdr"><span class="ph-icon">📉</span>Turbidity Trend (NTU)</div>
+                    <div class="chart-wrap" style="height:140px"><canvas id="turbChart"></canvas></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ════════ ALARMS SCREEN ════════ -->
+    <div class="screen" id="alarms-screen">
+        <div class="g21">
+            <div class="panel">
+                <div class="panel-hdr"><span class="ph-icon">🚨</span>Active Alarms – ISA-18.2 Priority Classification</div>
+                <div id="alarmList">
+                    <div class="alarm-item p3 unacked" id="al-1">
+                        <div>
+                            <div class="alarm-priority">P3 – MEDIUM</div>
+                        </div>
+                        <div class="alarm-body">
+                            <div class="alarm-ts">2025-12-28  14:32:15  [Unacknowledged]</div>
+                            <div class="alarm-msg">Bar Screen Differential Pressure High – Cleaning Required</div>
+                            <div class="alarm-tag">Tag: BS-101-DP  |  PV: 0.80 bar  |  SP (H): 0.75 bar</div>
+                        </div>
+                        <button class="alarm-ack-btn" onclick="ackAlarm('al-1')">ACK</button>
+                    </div>
+                    <div class="alarm-item p3 unacked" id="al-2">
+                        <div>
+                            <div class="alarm-priority">P3 – MEDIUM</div>
+                        </div>
+                        <div class="alarm-body">
+                            <div class="alarm-ts">2025-12-28  13:45:08  [Unacknowledged]</div>
+                            <div class="alarm-msg">Raw Water Turbidity Above Warning Threshold</div>
+                            <div class="alarm-tag">Tag: AI-101-TURB  |  PV: 42 NTU  |  SP (H): 40 NTU</div>
+                        </div>
+                        <button class="alarm-ack-btn" onclick="ackAlarm('al-2')">ACK</button>
+                    </div>
+                </div>
+                <div style="font-size:11px;color:var(--text-dim);margin-top:12px">
+                    ISA-18.2: P1 = Safety Critical (Red) · P2 = High (Orange) · P3 = Medium (Yellow) · P4 = Advisory (Blue)
+                </div>
+            </div>
+            <div>
+                <div class="panel mb">
+                    <div class="panel-hdr"><span class="ph-icon">📊</span>Alarm Summary</div>
+                    <div class="dr"><span class="dr-lbl">P1 – Critical (Unacked)</span><span class="dr-val alarm">0</span></div>
+                    <div class="dr"><span class="dr-lbl">P2 – High (Unacked)</span><span class="dr-val warn">0</span></div>
+                    <div class="dr"><span class="dr-lbl">P3 – Medium (Unacked)</span><span class="dr-val warn">2</span></div>
+                    <div class="dr"><span class="dr-lbl">P4 – Advisory</span><span class="dr-val dim">0</span></div>
+                    <div class="dr"><span class="dr-lbl">Total Active</span><span class="dr-val warn">2</span></div>
+                    <div class="dr"><span class="dr-lbl">Today's Alarm Count</span><span class="dr-val">8</span></div>
+                    <div class="dr"><span class="dr-lbl">Alarm Rate (last 24h)</span><span class="dr-val good">0.3 /h</span></div>
+                </div>
+                <div class="panel">
+                    <div class="panel-hdr"><span class="ph-icon">📋</span>Recent Events Log</div>
+                    <div class="dr"><span class="dr-lbl">14:55 – P-101B Auto-start</span><span class="badge good">INFO</span></div>
+                    <div class="dr"><span class="dr-lbl">14:32 – BS-101 DP Alarm</span><span class="badge warn">ALARM</span></div>
+                    <div class="dr"><span class="dr-lbl">13:45 – Turbidity Alarm</span><span class="badge warn">ALARM</span></div>
+                    <div class="dr"><span class="dr-lbl">12:00 – Shift Change</span><span class="badge dim">INFO</span></div>
+                    <div class="dr"><span class="dr-lbl">10:15 – F-3 Backwash</span><span class="badge dim">INFO</span></div>
+                    <div class="dr"><span class="dr-lbl">08:30 – Daily Test OK</span><span class="badge good">INFO</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div><!-- end contentArea -->
+
+<!-- ════════ PUMP FACEPLATE MODAL ════════ -->
+<div class="modal-overlay" id="pumpModal">
+    <div class="modal-box">
+        <div class="modal-hdr">
+            <div class="modal-title" id="pumpModalTitle">Pump Faceplate</div>
+            <button class="modal-close" onclick="closeModal('pumpModal')">✕</button>
+        </div>
+        <div class="modal-body" id="pumpModalBody"></div>
+    </div>
+</div>
+
+<!-- ════════ FILTER FACEPLATE MODAL ════════ -->
+<div class="modal-overlay" id="filterModal">
+    <div class="modal-box" style="width:420px">
+        <div class="modal-hdr">
+            <div class="modal-title" id="filterModalTitle">Filter Faceplate</div>
+            <button class="modal-close" onclick="closeModal('filterModal')">✕</button>
+        </div>
+        <div class="modal-body" id="filterModalBody"></div>
+    </div>
+</div>
+
+<!-- ════════ TANK FACEPLATE MODAL ════════ -->
+<div class="modal-overlay" id="tankModal">
+    <div class="modal-box" style="width:440px">
+        <div class="modal-hdr">
+            <div class="modal-title" id="tankModalTitle">Tank Faceplate</div>
+            <button class="modal-close" onclick="closeModal('tankModal')">✕</button>
+        </div>
+        <div class="modal-body" id="tankModalBody"></div>
+    </div>
+</div>
+
+<script>
+    /* ── STATE ───────────────────────────────────────── */
+    const pumps = {
+        '101a': {running:true,  flow:730,  head:42.5, area:'Intake'},
+        '101b': {running:true,  flow:720,  head:42.0, area:'Intake'},
+        '101c': {running:false, flow:0,    head:0,    area:'Intake'},
+        '401a': {running:true,  flow:980,  head:40.0, area:'Distribution'},
+        '401b': {running:true,  flow:960,  head:39.5, area:'Distribution'},
+        '401c': {running:false, flow:0,    head:0,    area:'Distribution'},
+        '401d': {running:false, flow:0,    head:0,    area:'Distribution'},
+    };
+    let alarmCharts = {};
+
+    /* ── DATETIME ────────────────────────────────────── */
+    function updateClock() {
+        const n = new Date();
+        const d = n.toISOString().slice(0,10);
+        const t = n.toTimeString().slice(0,8);
+        document.getElementById('datetime').innerHTML = d + '<br>' + t;
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    /* ── TAB NAVIGATION ──────────────────────────────── */
+    function switchTab(name) {
+        document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        const screen = document.getElementById(name + '-screen');
+        if (screen) screen.classList.add('active');
+        document.querySelectorAll('.nav-tab').forEach(t => {
+            if (t.getAttribute('onclick').includes("'" + name + "'")) t.classList.add('active');
+        });
+        if (name === 'trends' && !alarmCharts.flow) initTrendCharts();
+    }
+
+    /* ── DYNAMIC VALUE UPDATES ───────────────────────── */
+    const liveVars = {
+        'hdr-prod':   {base:1450,  rng:30,  fmt:v=>`${Math.round(v).toLocaleString()} m³/h`},
+        'hdr-turb':   {base:0.15,  rng:0.03, fmt:v=>`${v.toFixed(2)} NTU`},
+        'hdr-cl2':    {base:0.52,  rng:0.04, fmt:v=>`${v.toFixed(2)} mg/L`},
+        'ov-sump':    {base:5.20,  rng:0.15, fmt:v=>`${v.toFixed(2)} m`},
+        'ov-intake':  {base:1450,  rng:30,   fmt:v=>Math.round(v).toLocaleString()},
+        'ov-dist':    {base:3880,  rng:50,   fmt:v=>Math.round(v).toLocaleString()},
+        'ov-press':   {base:38.5,  rng:0.4,  fmt:v=>`${v.toFixed(1)} bar`},
+        'ov-cwt':     {base:82,    rng:1,    fmt:v=>`${v.toFixed(0)}%`},
+        'ov-res':     {base:74,    rng:1,    fmt:v=>`${v.toFixed(0)}%`},
+        'int-flow':   {base:1450,  rng:30,   fmt:v=>`${Math.round(v).toLocaleString()} m³/h`},
+        'dist-flow':  {base:1940,  rng:40,   fmt:v=>`${Math.round(v).toLocaleString()} m³/h`},
+        'dist-press': {base:38.5,  rng:0.4,  fmt:v=>`${v.toFixed(1)} bar`},
+        't101-lv':    {base:5.20,  rng:0.15, fmt:v=>`${v.toFixed(2)} m`},
+        't401-lv':    {base:8.20,  rng:0.2,  fmt:v=>`${v.toFixed(2)} m`},
+        't501-lv':    {base:7.40,  rng:0.15, fmt:v=>`${v.toFixed(2)} m`},
+        'rw-turb':    {base:42,    rng:3,    fmt:v=>`${v.toFixed(0)} NTU <span style="font-size:10px">[H: 40]</span>`},
+        'rw-ph':      {base:7.8,   rng:0.1,  fmt:v=>`${v.toFixed(1)}`},
+        'rw-temp':    {base:24.0,  rng:0.3,  fmt:v=>`${v.toFixed(1)} °C`},
+        'q-turb':     {base:0.15,  rng:0.02, fmt:v=>v.toFixed(2)},
+        'q-ph':       {base:7.40,  rng:0.05, fmt:v=>v.toFixed(2)},
+        'q-cl2':      {base:0.52,  rng:0.04, fmt:v=>v.toFixed(2)},
+        'hdr-cwt':    {base:82,    rng:1,    fmt:v=>`${v.toFixed(0)}%`},
+    };
+
+    function rnd(base, rng) { return base + (Math.random()-0.5)*rng; }
+
+    function updateLive() {
+        Object.keys(liveVars).forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const v = liveVars[id];
+            el.innerHTML = v.fmt(rnd(v.base, v.rng));
+        });
+        // Update tank fills
+        ['t101','t401','t501'].forEach(id => {
+            const bases = {t101:68, t401:82, t501:74};
+            const pct = Math.round(rnd(bases[id], 1.5));
+            const fill = document.getElementById(id+'-fill');
+            const pctEl = document.getElementById(id+'-pct');
+            if (fill) fill.style.height = pct + '%';
+            if (pctEl) pctEl.textContent = pct + '%';
+            if (fill) {
+                fill.className = 'tank-fill' + (pct < 20 ? ' alarm' : pct < 30 ? ' warn' : '');
+            }
+        });
+    }
+    setInterval(updateLive, 3000);
+    updateLive();
+
+    /* ── DOSING CONTROLS ────────────────────────────── */
+    function updateDose(chem, val) {
+        val = parseFloat(val).toFixed(chem==='alum'?1:1);
+        if (chem==='alum') {
+            document.getElementById('alum-pv').textContent = val;
+            document.getElementById('alum-sp').textContent = val;
+            const ov = document.getElementById('ov-alum');
+            if (ov) ov.textContent = val + ' / ' + val + ' mg/L';
+        } else {
+            document.getElementById('cl2-pv').textContent = val;
+            document.getElementById('cl2-sp').textContent = val;
+        }
+    }
+
+    /* ── PUMP FACEPLATE ──────────────────────────────── */
+    function openPumpFP(id, name, area, flow, head) {
+        const p = pumps[id];
+        const running = p ? p.running : false;
+        document.getElementById('pumpModalTitle').textContent = 'Pump Faceplate – ' + name;
+        document.getElementById('pumpModalBody').innerHTML = `
+            <div class="g2" style="margin-bottom:12px">
+                <div class="dr"><span class="dr-lbl">Status</span>
+                    <span class="badge ${running?'good':'dim'}">${running?'RUNNING':'STANDBY'}</span></div>
+                <div class="dr"><span class="dr-lbl">Control Mode</span><span class="badge dim">AUTO</span></div>
+                <div class="dr"><span class="dr-lbl">Flow (PV)</span><span class="dr-val ${running?'good':'dim'}">${running?flow+' m³/h':'–'}</span></div>
+                <div class="dr"><span class="dr-lbl">Total Head</span><span class="dr-val ${running?'good':'dim'}">${running?head+' m':'–'}</span></div>
+                <div class="dr"><span class="dr-lbl">Suction Pressure</span><span class="dr-val ${running?'good':'dim'}">${running?'2.5 bar':'–'}</span></div>
+                <div class="dr"><span class="dr-lbl">Discharge Pressure</span><span class="dr-val ${running?'good':'dim'}">${running?'44.5 bar':'–'}</span></div>
+                <div class="dr"><span class="dr-lbl">Motor Current</span><span class="dr-val ${running?'good':'dim'}">${running?'285 A':'–'}</span></div>
+                <div class="dr"><span class="dr-lbl">Power</span><span class="dr-val ${running?'good':'dim'}">${running?'1,800 kW':'–'}</span></div>
+                <div class="dr"><span class="dr-lbl">Bearing Temp (DE)</span><span class="dr-val ${running?'good':'dim'}">${running?'62°C':'–'}</span></div>
+                <div class="dr"><span class="dr-lbl">Vibration (DE)</span><span class="dr-val ${running?'good':'dim'}">${running?'2.8 mm/s':'–'}</span></div>
+                <div class="dr"><span class="dr-lbl">Efficiency (BEP)</span><span class="dr-val ${running?'good':'dim'}">${running?'84.2%':'–'}</span></div>
+                <div class="dr"><span class="dr-lbl">Run Hours (total)</span><span class="dr-val">12,540 h</span></div>
+            </div>
+            <div style="font-size:11px;font-weight:700;color:var(--text-dim);margin-bottom:6px;text-transform:uppercase">Performance Curve</div>
+            <div class="chart-wrap"><canvas id="pumpCurveCanvas"></canvas></div>
+            <div class="ctrl-btns">
+                <button class="btn btn-start" onclick="ctrlPump('${id}',true)">▶ START</button>
+                <button class="btn btn-stop"  onclick="ctrlPump('${id}',false)">■ STOP</button>
+                <button class="btn btn-reset" onclick="alert('Reset sent to PLC')">↺ RESET</button>
+            </div>
+            <div style="font-size:10px;color:var(--text-dim);margin-top:8px">
+                ⚠ Control commands require operator confirmation. Ensure isolation procedures are observed.
+            </div>`;
+        openModal('pumpModal');
+        setTimeout(() => drawPumpCurve(flow, head), 80);
+    }
+
+    function ctrlPump(id, start) {
+        if (start && !confirm('Confirm START command for pump ' + id.toUpperCase() + '?')) return;
+        if (!start && !confirm('Confirm STOP command for pump ' + id.toUpperCase() + '?')) return;
+        pumps[id].running = start;
+        const card = document.getElementById('pc-' + id);
+        if (card) {
+            card.className = 'pump-card' + (start?' running':'');
+            card.querySelector('.pump-state').className = 'pump-state ' + (start?'running':'stopped');
+            card.querySelector('.pump-state').textContent = start?'RUNNING':'STANDBY';
+            card.querySelector('.pump-flow').textContent = start ? (pumps[id].flow + ' m³/h') : '– m³/h';
+        }
+        closeModal('pumpModal');
+    }
+
+    function drawPumpCurve(curFlow, curHead) {
+        const ctx = document.getElementById('pumpCurveCanvas');
+        if (!ctx) return;
+        if (alarmCharts.pumpCurve) { alarmCharts.pumpCurve.destroy(); }
+        alarmCharts.pumpCurve = new Chart(ctx, {
+            type:'line',
+            data:{
+                labels:[0,400,800,1200,1600,2000,2400,2800],
+                datasets:[
+                    {label:'H-Q Curve (m)',
+                     data:[52,51,49,46,41,34,24,10],
+                     borderColor:'#1565c0', backgroundColor:'rgba(21,101,192,0.08)',
+                     borderWidth:2.5, fill:true, tension:0.4, yAxisID:'yH',
+                     pointRadius:0},
+                    {label:'Efficiency (%)',
+                     data:[0,28,54,72,84,82,72,55],
+                     borderColor:'#2e7d32', backgroundColor:'rgba(46,125,50,0.06)',
+                     borderWidth:2, fill:false, tension:0.4, yAxisID:'yE',
+                     borderDash:[5,4], pointRadius:0},
+                    {label:'Operating Point',
+                     data:[{x:curFlow, y:curHead}],
+                     borderColor:'#b71c1c', backgroundColor:'#b71c1c',
+                     pointRadius:9, pointHoverRadius:11,
+                     showLine:false, yAxisID:'yH'}
+                ]},
+            options:{
+                responsive:true, maintainAspectRatio:false,
+                plugins:{
+                    legend:{display:true, position:'bottom',
+                        labels:{usePointStyle:true, padding:12, font:{size:11}}},
+                    tooltip:{backgroundColor:'rgba(255,255,255,0.95)',
+                             titleColor:'#1a1a2e', bodyColor:'#37474f',
+                             borderColor:'#c8cdd3', borderWidth:1}
+                },
+                scales:{
+                    x:{type:'linear',title:{display:true,text:'Flow (m³/h)',color:'#37474f',font:{size:12}},
+                       ticks:{color:'#78909c'}, grid:{color:'#e8eaed'}},
+                    yH:{type:'linear',position:'left',title:{display:true,text:'Head (m)',color:'#1565c0',font:{size:12}},
+                        ticks:{color:'#78909c'}, grid:{color:'#e8eaed'}},
+                    yE:{type:'linear',position:'right',title:{display:true,text:'Efficiency (%)',color:'#2e7d32',font:{size:12}},
+                        min:0, max:100, ticks:{color:'#78909c'}, grid:{drawOnChartArea:false}}
+                }}
+        });
+    }
+
+    /* ── FILTER FACEPLATE ───────────────────────────── */
+    function openFilterFP(name, hl, flow, status) {
+        document.getElementById('filterModalTitle').textContent = 'Filter Faceplate – ' + name;
+        document.getElementById('filterModalBody').innerHTML = `
+            <div class="dr"><span class="dr-lbl">Status</span><span class="badge good">${status.toUpperCase()}</span></div>
+            <div class="dr"><span class="dr-lbl">Control Mode</span><span class="badge dim">AUTO</span></div>
+            <div class="dr"><span class="dr-lbl">Filtrate Flow</span><span class="dr-val good">${flow} m³/h</span></div>
+            <div class="dr"><span class="dr-lbl">Headloss (PV)</span><span class="dr-val good">${hl} m</span></div>
+            <div class="dr"><span class="dr-lbl">Headloss SP (BW trigger)</span><span class="dr-val dim">2.5 m</span></div>
+            <div class="dr"><span class="dr-lbl">Filtrate Turbidity</span><span class="dr-val good">0.14 NTU</span></div>
+            <div class="dr"><span class="dr-lbl">Run Time Since BW</span><span class="dr-val">6h 22m</span></div>
+            <div class="dr"><span class="dr-lbl">Last Backwash</span><span class="dr-val">06:30 today</span></div>
+            <div class="dr"><span class="dr-lbl">Backwash Duration</span><span class="dr-val dim">15 min (auto)</span></div>
+            <div class="ctrl-btns" style="margin-top:12px">
+                <button class="btn btn-start" onclick="alert('Backwash initiated')">↑ INITIATE BW</button>
+                <button class="btn btn-neutral" onclick="closeModal('filterModal')">CLOSE</button>
+            </div>`;
+        openModal('filterModal');
+    }
+
+    /* ── TANK FACEPLATE ─────────────────────────────── */
+    function openTankFP(id, name, pct, lv, maxH) {
+        document.getElementById('tankModalTitle').textContent = 'Tank Faceplate – ' + id;
+        document.getElementById('tankModalBody').innerHTML = `
+            <div class="dr"><span class="dr-lbl">Tag</span><span class="dr-val">${id}</span></div>
+            <div class="dr"><span class="dr-lbl">Description</span><span class="dr-lbl">${name}</span></div>
+            <div class="dr"><span class="dr-lbl">Level (PV)</span><span class="dr-val good">${lv} m</span></div>
+            <div class="dr"><span class="dr-lbl">Level (%)</span><span class="dr-val good">${pct}%</span></div>
+            <div class="dr"><span class="dr-lbl">Tank Capacity</span><span class="dr-val">${maxH} m full</span></div>
+            <div class="dr"><span class="dr-lbl">HH Setpoint</span><span class="dr-val alarm">9.5 m</span></div>
+            <div class="dr"><span class="dr-lbl">H Setpoint</span><span class="dr-val warn">9.0 m</span></div>
+            <div class="dr"><span class="dr-lbl">L Setpoint</span><span class="dr-val" style="color:var(--c-adv)">2.0 m</span></div>
+            <div class="dr"><span class="dr-lbl">LL Setpoint</span><span class="dr-val alarm">1.0 m</span></div>
+            <div class="dr"><span class="dr-lbl">Instrument Tag</span><span class="dr-val dim">LIT-${id.replace('-','')}</span></div>
+            <div class="ctrl-btns" style="margin-top:12px">
+                <button class="btn btn-neutral" onclick="closeModal('tankModal')">CLOSE</button>
+            </div>`;
+        openModal('tankModal');
+    }
+
+    /* ── MODAL HELPERS ──────────────────────────────── */
+    function openModal(id)  { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) {
+        document.getElementById(id).classList.remove('open');
+        if (id==='pumpModal' && alarmCharts.pumpCurve) {
+            alarmCharts.pumpCurve.destroy();
+            alarmCharts.pumpCurve = null;
+        }
+    }
+    // Close on overlay click
+    document.querySelectorAll('.modal-overlay').forEach(mo => {
+        mo.addEventListener('click', e => { if(e.target===mo) closeModal(mo.id); });
+    });
+
+    /* ── ALARM MANAGEMENT ───────────────────────────── */
+    function ackAlarm(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.remove('unacked');
+        el.classList.add('acked');
+        const btn = el.querySelector('.alarm-ack-btn');
+        if (btn) btn.textContent = 'ACKED';
+        const ts = el.querySelector('.alarm-ts');
+        if (ts) ts.textContent = ts.textContent.replace('Unacknowledged', 'Acknowledged ' + new Date().toLocaleTimeString());
+        updateAlarmCount();
+    }
+    function updateAlarmCount() {
+        const unacked = document.querySelectorAll('.alarm-item.unacked').length;
+        document.getElementById('alarmCount').textContent = unacked;
+        document.getElementById('alarmTabBadge').textContent = unacked;
+        const ov = document.getElementById('ov-alarms');
+        if (ov) ov.textContent = unacked;
+        const banner = document.getElementById('alarmBanner');
+        if (unacked === 0) {
+            banner.className = 'normal';
+            banner.innerHTML = '✔ <span id="alarmCount">0</span> ACTIVE ALARMS';
+        } else {
+            banner.className = 'warning';
+        }
+    }
+
+    /* ── TREND CHARTS ───────────────────────────────── */
+    function initTrendCharts() {
+        const labels8h = ['-8h','-7h','-6h','-5h','-4h','-3h','-2h','-1h','Now'];
+        const flowData = [1398,1420,1438,1452,1462,1455,1447,1451,1450];
+        const turbRaw  = [38,40,44,46,42,41,43,42,42];
+        const turbTrt  = [0.14,0.15,0.16,0.15,0.14,0.15,0.15,0.14,0.15];
+
+        const flowCtx = document.getElementById('flowChart');
+        if (flowCtx) {
+            alarmCharts.flow = new Chart(flowCtx, {
+                type:'line',
+                data:{
+                    labels:labels8h,
+                    datasets:[{
+                        label:'Intake Flow (m³/h)',
+                        data:flowData,
+                        borderColor:'#1565c0',
+                        backgroundColor:'rgba(21,101,192,0.1)',
+                        borderWidth:2, fill:true, tension:0.4, pointRadius:3
+                    }]},
+                options:{responsive:true, maintainAspectRatio:false,
+                    plugins:{legend:{display:false},
+                             tooltip:{backgroundColor:'rgba(255,255,255,0.95)',
+                                      titleColor:'#1a1a2e', bodyColor:'#37474f',
+                                      borderColor:'#c8cdd3', borderWidth:1}},
+                    scales:{
+                        y:{beginAtZero:false, ticks:{color:'#78909c'}, grid:{color:'#e8eaed'}},
+                        x:{ticks:{color:'#78909c'}, grid:{color:'#e8eaed'}}
+                    }}
+            });
+        }
+        const turbCtx = document.getElementById('turbChart');
+        if (turbCtx) {
+            alarmCharts.turb = new Chart(turbCtx, {
+                type:'line',
+                data:{
+                    labels:labels8h,
+                    datasets:[
+                        {label:'Raw (NTU)', data:turbRaw, borderColor:'#e65100',
+                         borderWidth:1.5, fill:false, tension:0.4, pointRadius:2},
+                        {label:'Treated (NTU)', data:turbTrt, borderColor:'#2e7d32',
+                         borderWidth:1.5, fill:false, tension:0.4, pointRadius:2}
+                    ]},
+                options:{responsive:true, maintainAspectRatio:false,
+                    plugins:{legend:{display:true, position:'bottom',
+                                     labels:{font:{size:10}, usePointStyle:true, padding:8}}},
+                    scales:{
+                        y:{beginAtZero:false, ticks:{color:'#78909c', font:{size:10}}, grid:{color:'#e8eaed'}},
+                        x:{ticks:{color:'#78909c', font:{size:10}}, grid:{color:'#e8eaed'}}
+                    }}
+            });
+        }
+    }
+
+    /* ── KEYBOARD SHORTCUTS ─────────────────────────── */
+    document.addEventListener('keydown', e => {
+        const keys = {F1:'overview',F2:'intake',F3:'treatment',F4:'distribution',F5:'quality',F6:'trends',F7:'alarms'};
+        if (keys[e.key]) { e.preventDefault(); switchTab(keys[e.key]); }
+        if (e.key==='Escape') {
+            document.querySelectorAll('.modal-overlay.open').forEach(m => closeModal(m.id));
+        }
+    });
+</script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ihelele WTP - SCADA System</title>
+    <style>
+        /* CSS resets and base styles from your snippet */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', 'Roboto', Arial, sans-serif; background: #f5fbff; color: #34495e; overflow: hidden; }
+
+        /* Navigation Bar */
+        .nav-bar { background: #2980b9; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 4px solid #3498db; height: 60px; color: white; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        .plant-logo { font-size: 26px; font-weight: 700; color: #ffffff; }
+        .datetime { font-size: 16px; color: #ecf0f1; font-family: 'Courier New', monospace; }
+        .alarm-status { padding: 10px 18px; border-radius: 8px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+        .alarm-status.normal { background: #27ae60; color: white; }
+        .alarm-status.alarm { background: #e74c3c; color: white; animation: alarm-flash 1s infinite; }
+        @keyframes alarm-flash { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+        /* Tabs */
+        .tab-container { background: #ffffff; border-bottom: 1px solid #d6eaf8; display: flex; padding: 0 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+        .tab { padding: 14px 28px; cursor: pointer; color: #7f8c8d; font-size: 15px; font-weight: 600; border-bottom: 4px solid transparent; transition: all 0.3s; }
+        .tab.active { color: #2980b9; border-bottom-color: #3498db; background: #eef5ff; font-weight: 700; }
+
+        /* Content Area */
+        .content-area { height: calc(100vh - 120px); overflow-y: auto; background: #f5fbff; padding: 15px; }
+        .screen { display: none; }
+        .screen.active { display: block; }
+        
+        .process-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+        .panel { background: #ffffff; border: 1px solid #aed6f1; border-radius: 12px; padding: 20px; box-shadow: 0 6px 16px rgba(0,0,0,0.08); margin-bottom: 20px; }
+        .panel-header { font-size: 18px; font-weight: 600; color: #2c3e50; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 2px solid #d6eaf8; }
+
+        /* Tank Visualization */
+        .tank { width: 100%; height: 200px; background: #d6eaf8; border: 3px solid #89bedc; border-radius: 12px; position: relative; margin: 15px 0; overflow: hidden; }
+        .tank-water { position: absolute; bottom: 0; left: 0; right: 0; background: #3498db; transition: height 0.7s ease; }
+        .tank-level { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 30px; font-weight: 700; color: #ffffff; z-index: 2; }
+
+        /* Pumps */
+        .pump-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px; }
+        .pump { background: #ffffff; border: 2px solid #aed6f1; border-radius: 12px; padding: 18px; text-align: center; }
+        .pump.running { border-color: #27ae60; background: #f0fff4; }
+        .pump-icon { width: 60px; height: 60px; background: #d6eaf8; border: 4px solid #89bedc; border-radius: 50%; margin: 0 auto 10px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 24px; color: #2980b9; }
+        .pump.running .pump-icon { border-color: #27ae60; background: #d0f0d8; animation: spin 2s linear infinite; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+
+        .btn { padding: 8px 12px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; margin-top: 10px; }
+        .btn-start { background: #27ae60; color: white; }
+        .btn-stop { background: #e74c3c; color: white; }
+    </style>
+</head>
+<body>
+
+    <nav class="nav-bar">
+        <div class="plant-logo">IHELELE WTP</div>
+        <div class="datetime" id="clock">00:00:00</div>
+        <div class="alarm-status normal">● SYSTEM NORMAL</div>
+    </nav>
+
+    <div class="tab-container">
+        <div class="tab active" onclick="openScreen('overview')">OVERVIEW</div>
+        <div class="tab" onclick="openScreen('pumps')">PUMP STATION</div>
+        <div class="tab" onclick="openScreen('filters')">FILTRATION</div>
+    </div>
+
+    <div class="content-area">
+        <!-- Overview Screen -->
+        <div id="overview" class="screen active">
+            <div class="process-grid">
+                <div class="panel">
+                    <div class="panel-header">Raw Water Storage</div>
+                    <div class="tank">
+                        <div class="tank-water" style="height: 75%;"></div>
+                        <div class="tank-level">75%</div>
+                    </div>
+                </div>
+                <div class="panel">
+                    <div class="panel-header">System Metrics</div>
+                    <p>Flow Rate: 1,200 m³/h</p>
+                    <p>Turbidity: 0.5 NTU</p>
+                    <p>pH Level: 7.2</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pumps Screen -->
+        <div id="pumps" class="screen">
+            <div class="pump-grid">
+                <div class="pump running" id="pump1">
+                    <div class="pump-icon">P1</div>
+                    <div class="pump-name">Main Intake Pump</div>
+                    <button class="btn btn-stop" onclick="togglePump('pump1', false)">STOP</button>
+                </div>
+                <div class="pump" id="pump2">
+                    <div class="pump-icon">P2</div>
+                    <div class="pump-name">Booster Pump</div>
+                    <button class="btn btn-start" onclick="togglePump('pump2', true)">START</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Tab switching logic
+        function openScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+            event.currentTarget.classList.add('active');
+        }
+
+        // Pump toggle logic
+        function togglePump(id, start) {
+            const pump = document.getElementById(id);
+            const btn = pump.querySelector('.btn');
+            if (start) {
+                pump.classList.add('running');
+                btn.className = "btn btn-stop";
+                btn.innerText = "STOP";
+                btn.setAttribute("onclick", `togglePump('${id}', false)`);
+            } else {
+                pump.classList.remove('running');
+                btn.className = "btn btn-start";
+                btn.innerText = "START";
+                btn.setAttribute("onclick", `togglePump('${id}', true)`);
+            }
+        }
+
+        // Clock Update
+        setInterval(() => {
+            document.getElementById('clock').innerText = new Date().toLocaleTimeString();
+        }, 1000);
+    </script>
+</body>
+</html>

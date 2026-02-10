@@ -1,0 +1,280 @@
+<!-- ISA-101 ENHANCED VERSION OF IHELELE WTP SCADA MOCKUP -->
+<!-- Key principles applied:
+1. High-performance HMI (neutral background, limited color for abnormal states)
+2. Consistent navigation & hierarchy (Overview → Area → Unit → Faceplate)
+3. Standardized symbols & faceplates
+4. Alarm-first design
+-->
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ihelele WTP – ISA‑101 HMI</title>
+
+<style>
+/* ================= ISA‑101 BASE THEME ================= */
+:root{
+  --bg-main:#1f1f1f;
+  --bg-panel:#2b2b2b;
+  --bg-panel-alt:#262626;
+  --border:#3d3d3d;
+  --text-main:#e6e6e6;
+  --text-dim:#a0a0a0;
+
+  /* State colors – ISA‑101 compliant (used sparingly) */
+  --ok:#7fbf7f;
+  --warn:#f0ad4e;
+  --alarm:#d9534f;
+  --info:#5bc0de;
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:Segoe UI, Roboto, Arial, sans-serif;
+  background:var(--bg-main);
+  color:var(--text-main);
+  overflow:hidden;
+}
+
+/* ================= TOP BANNER ================= */
+.header{
+  height:56px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:0 20px;
+  background:#202020;
+  border-bottom:2px solid var(--border);
+}
+.header h1{
+  font-size:18px;
+  font-weight:600;
+}
+.header .status{
+  display:flex;
+  gap:20px;
+  align-items:center;
+  font-size:13px;
+}
+.alarm-indicator.normal{color:var(--ok)}
+.alarm-indicator.alarm{color:var(--alarm);font-weight:700}
+
+/* ================= NAVIGATION ================= */
+.nav{
+  height:44px;
+  display:flex;
+  background:#252525;
+  border-bottom:1px solid var(--border);
+}
+.nav button{
+  padding:0 18px;
+  background:none;
+  border:none;
+  color:var(--text-dim);
+  font-size:13px;
+  cursor:pointer;
+}
+.nav button.active{
+  color:var(--text-main);
+  border-bottom:3px solid var(--info);
+}
+
+/* ================= CONTENT ================= */
+.content{
+  height:calc(100vh - 100px);
+  overflow:auto;
+  padding:16px;
+}
+
+.panel{
+  background:var(--bg-panel);
+  border:1px solid var(--border);
+  border-radius:4px;
+  padding:12px;
+}
+.panel h2{
+  font-size:14px;
+  margin-bottom:10px;
+  color:var(--text-dim);
+  text-transform:uppercase;
+}
+
+.grid{
+  display:grid;
+  gap:16px;
+}
+
+/* ================= DATA ================= */
+.data{
+  display:flex;
+  justify-content:space-between;
+  font-size:12px;
+  padding:4px 0;
+}
+.data span:last-child{
+  font-family:Consolas, monospace;
+}
+
+.ok{color:var(--ok)}
+.warn{color:var(--warn)}
+.alarm{color:var(--alarm);font-weight:600}
+
+/* ================= SYMBOLS ================= */
+.pump{
+  display:grid;
+  gap:6px;
+  padding:10px;
+  background:var(--bg-panel-alt);
+  border:1px solid var(--border);
+}
+.pump .symbol{
+  width:48px;
+  height:48px;
+  border-radius:50%;
+  border:2px solid var(--text-dim);
+  margin:auto;
+}
+.pump.running .symbol{border-color:var(--ok)}
+.pump.stopped .symbol{opacity:.5}
+
+/* ================= FACEPLATE ================= */
+.faceplate{
+  position:fixed;
+  right:0;
+  top:0;
+  width:320px;
+  height:100vh;
+  background:#1c1c1c;
+  border-left:2px solid var(--border);
+  padding:16px;
+  display:none;
+}
+.faceplate.active{display:block}
+.faceplate h3{
+  font-size:15px;
+  margin-bottom:12px;
+}
+
+button.ctrl{
+  padding:6px 10px;
+  font-size:12px;
+  border:none;
+  cursor:pointer;
+}
+.start{background:var(--ok)}
+.stop{background:var(--alarm);color:#fff}
+
+/* ================= ALARMS ================= */
+.alarm-list{
+  display:grid;
+  gap:8px;
+}
+.alarm-item{
+  padding:8px;
+  border-left:4px solid;
+  background:#222;
+  font-size:12px;
+}
+.alarm-item.critical{border-color:var(--alarm)}
+.alarm-item.warning{border-color:var(--warn)}
+
+</style>
+</head>
+
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <h1>Ihelele Water Treatment Plant – SCADA</h1>
+  <div class="status">
+    <div id="time"></div>
+    <div class="alarm-indicator normal" id="alarmState">NORMAL</div>
+  </div>
+</div>
+
+<!-- NAV -->
+<div class="nav">
+  <button class="active">Overview</button>
+  <button>Raw Water Intake</button>
+  <button>Chemical Dosing</button>
+  <button>Filtration</button>
+  <button>Clear Water Pumping</button>
+  <button>Reservoir</button>
+  <button>Alarms</button>
+</div>
+
+<!-- CONTENT -->
+<div class="content">
+
+  <!-- OVERVIEW -->
+  <div class="grid" style="grid-template-columns:repeat(3,1fr)">
+
+    <div class="panel">
+      <h2>Plant KPIs</h2>
+      <div class="data"><span>Production</span><span class="ok">3880 m³/h</span></div>
+      <div class="data"><span>Turbidity</span><span class="ok">0.18 NTU</span></div>
+      <div class="data"><span>Chlorine Residual</span><span class="ok">0.48 mg/L</span></div>
+    </div>
+
+    <div class="panel">
+      <h2>Raw Water Intake</h2>
+      <div class="data"><span>Level</span><span class="ok">5.2 m</span></div>
+      <div class="data"><span>Flow</span><span class="ok">1450 m³/h</span></div>
+      <div class="data"><span>Pumps Running</span><span>2 / 3</span></div>
+    </div>
+
+    <div class="panel">
+      <h2>Clear Water Pumping</h2>
+      <div class="data"><span>Discharge Pressure</span><span class="ok">38.5 bar</span></div>
+      <div class="data"><span>Flow to Mabale</span><span class="ok">3880 m³/h</span></div>
+    </div>
+
+  </div>
+
+  <!-- PUMPS (UNIT LEVEL) -->
+  <div class="panel" style="margin-top:16px">
+    <h2>Raw Water Pumps</h2>
+    <div class="grid" style="grid-template-columns:repeat(4,1fr)">
+      <div class="pump running" onclick="openFaceplate('P‑101A')">
+        <div class="symbol"></div>
+        <div style="text-align:center">P‑101A</div>
+      </div>
+      <div class="pump running" onclick="openFaceplate('P‑101B')">
+        <div class="symbol"></div>
+        <div style="text-align:center">P‑101B</div>
+      </div>
+      <div class="pump stopped" onclick="openFaceplate('P‑101C')">
+        <div class="symbol"></div>
+        <div style="text-align:center">P‑101C</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- FACEPLATE -->
+<div class="faceplate" id="faceplate">
+  <h3 id="fpTitle">Pump</h3>
+  <div class="data"><span>Status</span><span class="ok">RUNNING</span></div>
+  <div class="data"><span>Flow</span><span>750 m³/h</span></div>
+  <div class="data"><span>Speed</span><span>85 %</span></div>
+  <div style="margin-top:12px;display:flex;gap:8px">
+    <button class="ctrl start">START</button>
+    <button class="ctrl stop">STOP</button>
+  </div>
+</div>
+
+<script>
+function openFaceplate(tag){
+  document.getElementById('fpTitle').innerText = tag + ' – Faceplate';
+  document.getElementById('faceplate').classList.add('active');
+}
+setInterval(()=>{
+  document.getElementById('time').innerText = new Date().toLocaleString();
+},1000);
+</script>
+
+</body>
+</html>
